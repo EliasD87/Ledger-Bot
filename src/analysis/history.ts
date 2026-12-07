@@ -148,16 +148,20 @@ export class MarketHistory {
         ? [() => this.binance(asset), () => this.bybit(asset), () => this.fromSodex(asset)]
         : [() => this.yahoo(asset), () => this.nasdaq(asset)];
     let best: History | null = null;
+    let short: History | null = null;
     for (const source of sources) {
       try {
         const history = await source();
         if (history && history.closes.length >= 30 && history.closes.length > (best?.closes.length ?? 0)) best = history;
+        else if (history && history.closes.length >= 5 && history.closes.length > (short?.closes.length ?? 0)) short = history;
         // A year or more is plenty; a short one (a renamed coin, say) is worth checking the next source for.
         if (best && best.closes.length >= 400) break;
       } catch (err) {
         log.debug(`History for ${asset.symbol} from one source failed; trying the next`, err);
       }
     }
+    // A new listing (Anthropic began trading 19 Nov) has only days of history: better that than none.
+    best ??= short;
     if (best) this.cache.set(key, { history: best, at: this.now });
     return best;
   }

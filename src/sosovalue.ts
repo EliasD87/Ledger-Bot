@@ -90,6 +90,8 @@ export interface StockQuote {
   /** e.g. TRADING, CLOSED, PRE_MARKET. */
   marketStatus: string;
   asOf: string;
+  /** The company's name where the source gives one ("Anthropic, PBC" for ANT). */
+  name?: string;
 }
 
 export class SoSoValueError extends Error {

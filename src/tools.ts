@@ -938,6 +938,8 @@ async function priceForModel(quotes: MarketQuotes, args: Record<string, unknown>
     } else if (q) {
       prices.push({
         ticker: s,
+        // The company's name from the exchange data: newer listings (Anthropic is ANT) are ones the model doesn't know.
+        ...(q.name ? { company: q.name } : {}),
         ...(askedAs.has(s) ? { asked_as: askedAs.get(s) } : {}),
         market: marketOf(s) ? (marketOf(s)!.kind === 'commodity' ? 'commodity (front-month futures, USD)' : marketOf(s)!.name) : 'US stock',
         price: `$${formatPrice(q.last)}`,

@@ -103,7 +103,7 @@ Vague takes ("SOL is the future", "ETH is dead", "MSTR is a scam") still get the
 Conditional takes ("if X happens, Y"): test Y only, and add the assumption "judged on Y alone, the 'if' isn't checked" in your own short words.
 Assumptions: at most 2, each a short phrase under 10 words, plain English ("'this month' = 8 days", "'flips' = outperforms, not market cap").
 
-Write assumptions in the same language as the take (a Chinese take gets Chinese assumptions).
+Write assumptions in the same language as the take (a Chinese take gets Chinese assumptions). Assumptions are only how you read the words (dates, levels, which asset). Never add notes about whether a company is public, private or listed: your memory of that is out of date, and the price lookup decides it (Anthropic is listed as ANT).
 Reply:
 {"type":"thesis","spec":{...},"assumptions":["..."]}
 or {"type":"needs_detail","question":"one short question"} when the asset is unclear

@@ -133,6 +133,7 @@ export class StockQuotes {
       low52w: num(m.fiftyTwoWeekLow),
       marketStatus: open ? 'TRADING' : 'CLOSED',
       asOf: new Date((num(m.regularMarketTime) ?? this.now() / 1000) * 1000).toISOString(),
+      ...(typeof (m.longName ?? m.shortName) === 'string' ? { name: String(m.longName ?? m.shortName) } : {}),
       source: 'Yahoo Finance',
     };
   }
@@ -157,6 +158,7 @@ export class StockQuotes {
         low52w: low52w ?? null,
         marketStatus: open ? 'TRADING' : 'CLOSED',
         asOf: new Date(this.now()).toISOString(),
+        ...(p.companyName ? { name: p.companyName } : {}),
         source: 'Nasdaq',
       };
     }
