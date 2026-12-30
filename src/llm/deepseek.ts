@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import type { Prices } from '../config.js';
+import { log } from '../log.js';
 import { extractInlineCalls } from './inlineCalls.js';
 
 export type ChatMessage = OpenAI.Chat.ChatCompletionMessageParam;
@@ -51,6 +52,8 @@ interface DeepSeekUsage extends OpenAI.CompletionUsage {
 
 export interface DeepSeekOptions {
   apiKey: string;
+  /** A second key, used while the main one is out of credit (or refused). */
+  apiKeyBackup?: string;
   baseUrl: string;
   model: string;
   prices: Prices;
@@ -81,12 +84,53 @@ export function busy(err: unknown): boolean {
   return status === 503 || status === 429;
 }
 
+/** The main key can't pay (402 out of credit) or is refused (401): worth trying the backup key. */
+export function keyFailed(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return status === 402 || status === 401;
+}
+
+/** While on the backup key, the main one is tried again this often, so a top-up switches back by itself. */
+const RETRY_MAIN_MS = 30 * 60_000;
+
 /** DeepSeek's chat API through the OpenAI SDK (the API is OpenAI-compatible). */
 export class DeepSeek implements ChatModel {
   private readonly client: OpenAI;
+  private readonly backup: OpenAI | null;
+  /** When Ledger moved to the backup key, or null while on the main one. */
+  private onBackupSince: number | null = null;
 
-  constructor(private readonly opts: DeepSeekOptions) {
-    this.client = new OpenAI({ apiKey: opts.apiKey, baseURL: opts.baseUrl, timeout: 30_000, maxRetries: 2 });
+  constructor(
+    private readonly opts: DeepSeekOptions,
+    private readonly now: () => number = Date.now,
+    clients?: { main: OpenAI; backup?: OpenAI },
+  ) {
+    this.client = clients?.main ?? new OpenAI({ apiKey: opts.apiKey, baseURL: opts.baseUrl, timeout: 30_000, maxRetries: 2 });
+    this.backup =
+      clients?.backup ?? (opts.apiKeyBackup ? new OpenAI({ apiKey: opts.apiKeyBackup, baseURL: opts.baseUrl, timeout: 30_000, maxRetries: 2 }) : null);
+  }
+
+  /**
+   * One request, on the main key unless it recently ran dry. Out of credit there, the backup key takes
+   * over; every half hour the main key gets another try, so topping it up moves Ledger back by itself.
+   */
+  private async create(params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming): Promise<OpenAI.Chat.ChatCompletion> {
+    const send = (client: OpenAI) => patiently(() => client.chat.completions.create(params), this.opts.busyWaitsMs);
+    const backup = this.backup;
+    if (backup && this.onBackupSince !== null && this.now() - this.onBackupSince < RETRY_MAIN_MS) return send(backup);
+    try {
+      const res = await send(this.client);
+      if (this.onBackupSince !== null) {
+        log.info('DeepSeek main key works again; back on it');
+        this.onBackupSince = null;
+      }
+      return res;
+    } catch (err) {
+      if (!backup || !keyFailed(err)) throw err;
+      if (this.onBackupSince === null) log.warn(`DeepSeek main key refused (${(err as { status?: number }).status}): using the backup key. Top up the main account.`);
+      this.onBackupSince = this.now();
+      return send(backup);
+    }
   }
 
   get model(): string {
@@ -105,7 +149,7 @@ export class DeepSeek implements ChatModel {
       // bills reasoning tokens as output); the stress-test argument does.
       thinking: { type: opts.thinking ? 'enabled' : 'disabled' },
     } as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming;
-    const res = await patiently(() => this.client.chat.completions.create(params), this.opts.busyWaitsMs);
+    const res = await this.create(params);
     const message = res.choices[0]?.message;
     const native = (message?.tool_calls ?? []).flatMap((call) =>
       call.type === 'function' ? [{ id: call.id, name: call.function.name, arguments: call.function.arguments }] : [],

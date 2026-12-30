@@ -15,6 +15,8 @@ export interface Config {
   };
   llm: {
     apiKey: string;
+    /** Optional second key, used while the main one is out of credit. */
+    apiKeyBackup?: string;
     baseUrl: string;
     model: string;
     prices: Prices;
@@ -50,6 +52,7 @@ export function loadConfig(env: Env = loadDotEnv()): Config {
     },
     llm: {
       apiKey: read.required('DEEPSEEK_API_KEY'),
+      ...(read.optional('DEEPSEEK_API_KEY_BACKUP') ? { apiKeyBackup: read.optional('DEEPSEEK_API_KEY_BACKUP') } : {}),
       baseUrl: read.optional('DEEPSEEK_BASE_URL') ?? 'https://api.deepseek.com',
       model: read.optional('DEEPSEEK_MODEL') ?? 'deepseek-flash',
       prices: {
